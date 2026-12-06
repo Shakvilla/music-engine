@@ -1,0 +1,21 @@
+<section class="inner-container my-4">
+    <h2>Authorize your subscription</h2>
+    <p>Pay GH₵<?php echo htmlspecialchars($order['amount']) ?> <?php echo $order['item_id'] === 'monthly' ? 'every month' : 'every year' ?> until you cancel. You can manage your subscription in Pro settings.</p>
+    <button type="button" id="paystack-card" class="btn btn-primary" data-code="<?php echo htmlspecialchars($enrollment['access_code'], ENT_QUOTES) ?>">Authorize card with Paystack</button>
+    <p id="paystack-help" role="status"></p>
+    <form method="post" action="<?php echo url('payment/paystack/status') ?>">
+        <input type="hidden" name="csrf_token" value="<?php echo csrfToken() ?>">
+        <input type="hidden" name="order" value="<?php echo htmlspecialchars($order['id']) ?>">
+        <button class="btn btn-secondary"><?php _l('paystack-check') ?></button>
+    </form>
+</section>
+<script src="https://js.paystack.co/v2/inline.js"></script>
+<script>
+document.getElementById('paystack-card').onclick = function () {
+    if (typeof PaystackPop === 'undefined') {
+        document.getElementById('paystack-help').textContent = 'Paystack could not load. Refresh this page and try again.';
+        return;
+    }
+    new PaystackPop().resumeTransaction(this.dataset.code);
+};
+</script>

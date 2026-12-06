@@ -659,6 +659,19 @@
             </div>
             <div id="membership" class="tab-pane fade">
                 <div class="form-group row">
+                    <label for="paystack-subscriptions" class="col-sm-3 col-form-label">Paystack recurring subscriptions</label>
+                    <div class="col-sm-5">
+                        <input type="hidden" name="val[paystack-subscriptions]" value="0">
+                        <div class="switch">
+                            <input id="paystack-subscriptions" type="checkbox" name="val[paystack-subscriptions]" value="1" class="cmn-toggle cmn-toggle-round-flat" aria-describedby="paystack-plan-help" <?php if (config('paystack-subscriptions', false)) echo 'checked' ?>>
+                            <label for="paystack-subscriptions"></label>
+                        </div>
+                        <small id="paystack-plan-help" class="form-text text-muted">Enable Paystack in Integrations. For each membership term you offer, enter its Paystack plan code beside the corresponding price below. Use a GHS plan with the matching billing interval and test or live mode. When your base currency is GHS, saving a new mapping imports its price.</small>
+                        <label class="mt-2"><input type="checkbox" name="refresh-paystack-prices" value="1"> Refresh mapped GHS prices from Paystack on save</label>
+                    </div>
+                </div>
+                <hr/>
+                <div class="form-group row">
                     <label for="staticEmail" class="col-sm-3 col-form-label"><?php _l('enable-premium-artists')?></label>
                     <div class="col-sm-5">
                         <input type="hidden" name="val[enable-premium]" value="0"/>
@@ -710,18 +723,22 @@
                     <div class="row">
                         <div class="col-md-6">
                             <h6 class="mb-4"><?php _l('premium')?></h6>
-                            <div class="form-group row">
-                                <label for="staticEmail" class="col-sm-5 col-form-label"><?php _l('monthly-price')?></label>
-                                <div class="col-sm-6">
-                                    <input type="text"  name="val[pro-artist-month-price]" class="form-control form-control-sm"  value="<?php echo config('pro-artist-month-price', '5')?>">
+                            <?php foreach (['monthly' => 'month', 'yearly' => 'yearly'] as $interval => $priceTerm):
+                                $priceSetting = "pro-artist-$priceTerm-price";
+                                $planSetting = "paystack-plan-pro-$interval"; ?>
+                                <div class="form-group row">
+                                    <label for="<?php echo $priceSetting ?>" class="col-sm-5 col-form-label"><?php _l($interval.'-price') ?></label>
+                                    <div class="col-sm-6">
+                                        <input id="<?php echo $priceSetting ?>" type="text" name="val[<?php echo $priceSetting ?>]" class="form-control form-control-sm" value="<?php echo htmlspecialchars(config($priceSetting, $interval === 'monthly' ? '5' : '55'), ENT_QUOTES) ?>">
+                                    </div>
                                 </div>
-                            </div>
-                            <div class="form-group row">
-                                <label for="staticEmail" class="col-sm-5 col-form-label"><?php _l('yearly-price')?></label>
-                                <div class="col-sm-6">
-                                    <input type="text"  name="val[pro-artist-yearly-price]" class="form-control form-control-sm"  value="<?php echo config('pro-artist-yearly-price', '55')?>">
+                                <div class="form-group row">
+                                    <label for="<?php echo $planSetting ?>" class="col-sm-5 col-form-label">Paystack <?php echo $interval ?> plan code</label>
+                                    <div class="col-sm-6">
+                                        <input id="<?php echo $planSetting ?>" type="text" name="val[<?php echo $planSetting ?>]" class="form-control form-control-sm" value="<?php echo htmlspecialchars(config($planSetting, ''), ENT_QUOTES) ?>" placeholder="PLN_…" pattern="PLN_[A-Za-z0-9]{1,86}">
+                                    </div>
                                 </div>
-                            </div>
+                            <?php endforeach ?>
                             <div class="form-group row">
                                 <label for="staticEmail" class="col-sm-5 col-form-label"><?php _l('track-size')?>(MB)</label>
                                 <div class="col-sm-6">
@@ -804,18 +821,22 @@
                     </div>
 
                     <h6 class="mb-4"><?php _l('plan-price')?></h6>
-                    <div class="form-group row">
-                        <label for="staticEmail" class="col-sm-3 col-form-label"><?php _l('monthly-price')?></label>
-                        <div class="col-sm-5">
-                            <input type="text"  name="val[pro-user-month-price]" class="form-control form-control-sm"  value="<?php echo config('pro-user-month-price', '5')?>">
+                    <?php foreach (['monthly' => 'month', 'yearly' => 'yearly'] as $interval => $priceTerm):
+                        $priceSetting = "pro-user-$priceTerm-price";
+                        $planSetting = "paystack-plan-pro-users-$interval"; ?>
+                        <div class="form-group row">
+                            <label for="<?php echo $priceSetting ?>" class="col-sm-3 col-form-label"><?php _l($interval.'-price') ?></label>
+                            <div class="col-sm-5">
+                                <input id="<?php echo $priceSetting ?>" type="text" name="val[<?php echo $priceSetting ?>]" class="form-control form-control-sm" value="<?php echo htmlspecialchars(config($priceSetting, $interval === 'monthly' ? '5' : '55'), ENT_QUOTES) ?>">
+                            </div>
                         </div>
-                    </div>
-                    <div class="form-group row">
-                        <label for="staticEmail" class="col-sm-3 col-form-label"><?php _l('yearly-price')?></label>
-                        <div class="col-sm-5">
-                            <input type="text"  name="val[pro-user-yearly-price]" class="form-control form-control-sm"  value="<?php echo config('pro-user-yearly-price', '55')?>">
+                        <div class="form-group row">
+                            <label for="<?php echo $planSetting ?>" class="col-sm-3 col-form-label">Paystack <?php echo $interval ?> plan code</label>
+                            <div class="col-sm-5">
+                                <input id="<?php echo $planSetting ?>" type="text" name="val[<?php echo $planSetting ?>]" class="form-control form-control-sm" value="<?php echo htmlspecialchars(config($planSetting, ''), ENT_QUOTES) ?>" placeholder="PLN_…" pattern="PLN_[A-Za-z0-9]{1,86}">
+                            </div>
                         </div>
-                    </div>
+                    <?php endforeach ?>
                 </div>
 
                 <?php echo Hook::getInstance()->fire('admin.settings.membership')?>
@@ -1019,12 +1040,39 @@
                 </div>
                 <hr/>
                 <h6>Paystack</h6>
-                <label for="enable-paystack"><?php _l('enable-paystack') ?></label>
-                <select id="enable-paystack" class="form-control" name="val[enable-paystack]">
-                    <option value="0"><?php _l('no') ?></option>
-                    <option value="1" <?php if (config('enable-paystack', false)) echo 'selected' ?>><?php _l('yes') ?></option>
-                </select>
-                <p><?php _l('paystack-webhook-url') ?> <code><?php echo htmlspecialchars(url('payment/paystack/webhook')) ?></code></p>
+                <div class="form-group row">
+                    <label for="enable-paystack" class="col-sm-3 col-form-label"><?php _l('enable-paystack') ?></label>
+                    <div class="col-sm-5">
+                        <input type="hidden" name="val[enable-paystack]" value="0">
+                        <div class="switch">
+                            <input id="enable-paystack" type="checkbox" name="val[enable-paystack]" value="1" class="cmn-toggle cmn-toggle-round-flat" aria-describedby="paystack-store-help" <?php if (config('enable-paystack', false)) echo 'checked' ?>>
+                            <label for="enable-paystack"></label>
+                        </div>
+                        <small id="paystack-store-help" class="form-text text-muted"><?php _l('paystack-ghs-store') ?></small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="paystack-secret-key" class="col-sm-3 col-form-label">Paystack secret key</label>
+                    <div class="col-sm-5">
+                        <input id="paystack-secret-key" type="password" autocomplete="new-password" class="form-control form-control-sm" name="val[paystack-secret-key]" placeholder="sk_test_… / sk_live_…" aria-describedby="paystack-key-status paystack-key-help">
+                        <?php $paystackKey = model('paystack')->apiKey(); ?>
+                        <small id="paystack-key-status" class="form-text text-muted"><?php _l(!$paystackKey ? 'paystack-key-missing' : (str_starts_with($paystackKey, 'sk_test_') ? 'paystack-test-key' : (str_starts_with($paystackKey, 'sk_live_') ? 'paystack-live-key' : 'paystack-key-configured'))) ?></small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="paystack-signing-key" class="col-sm-3 col-form-label">Webhook signing secret (optional)</label>
+                    <div class="col-sm-5">
+                        <input id="paystack-signing-key" type="password" autocomplete="new-password" class="form-control form-control-sm" name="val[paystack-signing-key]" placeholder="whsec_…" aria-describedby="paystack-key-help">
+                        <small id="paystack-key-help" class="form-text text-muted">Leave either secret field blank to keep its current value.</small>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <label for="paystack-webhook-url" class="col-sm-3 col-form-label"><?php _l('paystack-webhook-url') ?></label>
+                    <div class="col-sm-5">
+                        <input id="paystack-webhook-url" type="url" readonly class="form-control form-control-sm" value="<?php echo htmlspecialchars(url('payment/paystack/webhook'), ENT_QUOTES) ?>">
+                    </div>
+                </div>
+                <p class="form-text text-muted">Manage recurring Paystack billing and plan codes in Premium Accounts.</p>
                 <hr/>
                 <h6><?php _l('Stripe')?></h6>
                 <div class="form-group row">

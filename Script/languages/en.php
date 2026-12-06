@@ -1,6 +1,12 @@
 <?php
 return array(
     'checkout-unavailable' => 'This checkout is unavailable. Please reopen the release and choose a payment method.',
+    'paystack-invalid-key' => 'Check the Paystack credential format and save again.',
+    'paystack-key-missing' => 'Enter a Paystack secret key to enable payments.',
+    'paystack-test-key' => 'Paystack test key configured.',
+    'paystack-live-key' => 'Paystack live key configured.',
+    'paystack-key-configured' => 'Paystack API credential configured.',
+    'paystack-ghs-store' => 'Available on the website for GHS track, album, and video purchases when Store is enabled.',
     'enable-paystack' => 'Enable Paystack checkout',
     'pay-with-paystack' => 'Pay with Paystack',
     'paystack-webhook-url' => 'Webhook URL',

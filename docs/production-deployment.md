@@ -46,24 +46,13 @@ For existing local recordings, run `php app/cli/migrate-audio.php` as www-data i
 
 Reconcile bank receipts submitted before the checkout migration against bank statements before cutover. The approval screen requires an order linked to the receipt. A customer can resubmit against a new checkout after an administrator reconciles and removes their legacy submission.
 
-## Paystack hosted checkout
+## Paystack payments in Ghana
 
-Configure the app's Coolify environment with the matching Paystack API credential in
-`PAYSTACK_SECRET_KEY` and webhook signing secret (`whsec_…`) in `PAYSTACK_WEBHOOK_SECRET`.
-Redeploy the app to apply the environment. Start with a Paystack test integration.
-Copy the webhook URL displayed next to **Enable Paystack checkout** in the payment
-settings into that integration's dashboard. The endpoint expects the timestamped
-`Paystack-Signature` header. Keep the VPS clock synchronized.
+1. For an existing installation, apply `MYSQL/migrations/006_paystack_subscriptions.sql` after the checkout migration. New installations include both tables.
+2. In Admin → Site Settings, open the payment settings and enter the Paystack test secret key. Saving with the password fields empty preserves existing credentials. Deployments can also supply `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET` through Coolify. Admin values take precedence.
+3. Copy the displayed webhook URL into the matching Paystack integration. The standard signature uses the API secret. For timestamped webhook signatures, enter the matching dedicated signing secret and keep the server clock synchronized.
+4. Enable Paystack. Customers paying in GHS for tracks, albums or videos can choose their Mobile Money network and approve the charge on their phone.
+5. For recurring billing, create separate GHS plans in Paystack for the Artist Pro and Listener Pro terms you offer. Match the prices charged by BeatzClik and select monthly or annual billing. In Admin → Site Settings → Premium Accounts, enable Paystack recurring subscriptions and the relevant Pro account types. Enter each plan code alongside its monthly or yearly price. For GHS base pricing, saving a new mapping imports its Paystack price. Select **Refresh mapped GHS prices from Paystack on save** to import changes to existing mappings. The Pro page and checkout use these saved prices. Gateway credentials and the webhook URL are under Integrations. Use new plan codes for future price changes to preserve existing subscribers’ agreed amounts.
+6. Test a successful and a declined purchase, enrollment, renewal and cancellation using your test integration and a publicly reachable HTTPS webhook. Check Purchased for store receipts and Settings → Pro for membership, paid-through date and subscription management. Switch to the matching live credentials, webhook and live plan codes before accepting real payments. Disabling new enrollments does not cancel existing subscriptions in Paystack.
 
-Enable the store and choose a GHS-priced order on the website. Test a successful
-purchase and a cancelled payment. Close the tab during a Mobile Money approval
-and check Purchased in a fresh session. Each approved purchase should create one
-transaction and one artist credit. Repeat with a paid video if the video module is
-enabled. Check available channels in Paystack. Apple Pay additionally requires
-merchant eligibility and an eligible wallet. See [Paystack's Apple Pay guide](https://paystack.com/docs/payments/apple-pay/).
-
-Use separate resources for staging and production. Configure the corresponding
-live credentials and webhook on the production resource. Disabling the Paystack
-setting stops new checkouts; retain credentials and the webhook to settle
-outstanding payments. No database migration is required on installations with
-the existing checkout_orders schema.
+See [Mobile Money](https://paystack.com/docs/payments/payment-channels/#mobile-money), [InlineJS](https://paystack.com/docs/developer-tools/inlinejs/) and [Subscriptions](https://paystack.com/docs/payments/subscriptions/).

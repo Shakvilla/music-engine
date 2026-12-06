@@ -14,7 +14,7 @@ Request::instance()->start(function ($request) {
     $c = new Controller($request);
     $request->controller = $c;
     $db = $c->db;
-    foreach (['users','tracks','videos','playlist','playlistentries','purchased','transactions','checkout_orders','auth_credentials','media_tickets'] as $table) {
+    foreach (['users','tracks','videos','playlist','playlistentries','purchased','transactions','checkout_orders','paystack_subscriptions','paystack_subscription_invoices','auth_credentials','media_tickets'] as $table) {
         $schema = $db->query("SHOW CREATE TABLE `$table`")->fetchColumn(1);
         $db->query(preg_replace('/^CREATE TABLE /', 'CREATE TEMPORARY TABLE ', $schema, 1));
     }
@@ -36,9 +36,13 @@ Request::instance()->start(function ($request) {
         public $lastPayload;
         public function request($path, $payload = null) {
             $this->lastPayload = $payload;
-            return $this->response;
+            return is_callable($this->response) ? ($this->response)($path,$payload) : $this->response;
         }
     };
+    $request->setConfig('paystack-secret-key','sk_test_adminfixture');
+    expectCheckout($gateway->apiKey() === 'sk_test_adminfixture','admin credential takes precedence');
+    $request->setConfig('paystack-secret-key','');
+    $request->setConfig('paystack-signing-key','');
     putenv('PAYSTACK_WEBHOOK_SECRET=whsec_fixture');
     $now = time();
     $body = '{"event":"charge.success"}';
@@ -46,7 +50,13 @@ Request::instance()->start(function ($request) {
     expectCheckout($gateway->signed($body,$sign($now)) && !$gateway->signed($body.' ',$sign($now)) &&
         !$gateway->signed($body,$sign($now-301)), 'raw webhook signature and replay window');
     putenv('PAYSTACK_SECRET_KEY=test-fixture');
+    $legacy = hash_hmac('sha512',$body,'test-fixture');
+    expectCheckout(!$gateway->signed($body,'',$legacy), 'configured signing secret requires timestamped delivery');
+    putenv('PAYSTACK_WEBHOOK_SECRET');
+    expectCheckout($gateway->signed($body,'',$legacy) && !$gateway->signed($body.' ','',$legacy) &&
+        !$gateway->signed($body,'',''), 'API-key signature verified against exact raw body');
     $request->setConfig('enable-paystack', true);
+    $request->setConfig('paystack-subscriptions', false);
     $request->setConfig('currency', 'GHS');
     $_SESSION['checkout_order'] = str_repeat('a',32);
     $params = ['type'=>'track','typeId'=>1,'price'=>'9.99','detail'=>['title'=>'Fixture','desc'=>'Fixture']];
@@ -62,10 +72,10 @@ Request::instance()->start(function ($request) {
         $db->query("INSERT INTO checkout_orders (id,userid,item_type,item_id,base_price,amount,currency,provider,created_at)
             VALUES(?,1,?,1,10,9.99,'GHS','paystack',?)",$id,$type,time());
         $order = $gateway->order($id);
-        $gateway->response = ['reference'=>$id,'authorization_url'=>'https://checkout.paystack.com/test123'];
-        $gateway->initialize($order,'buyer@example.invalid');
+        $gateway->response = ['reference'=>$id,'status'=>'pay_offline'];
+        $gateway->mobileMoney($order,'buyer@example.invalid','0551234567','mtn');
         expectCheckout($gateway->lastPayload['amount'] === 999 && $gateway->lastPayload['currency'] === 'GHS' &&
-            !isset($gateway->lastPayload['channels']), 'GHS quote and merchant-enabled channels for '.$type);
+            $gateway->lastPayload['mobile_money']['provider'] === 'mtn', 'Native Mobile Money request for '.$type);
         foreach (['pending'=>'pending','failed'=>'failed','abandoned'=>'pending'] as $status=>$expected) {
             $gateway->response = ['reference'=>$id,'status'=>$status];
             expectCheckout($gateway->verify($order) === $expected, $type.' '.$status.' does not settle');
@@ -83,6 +93,48 @@ Request::instance()->start(function ($request) {
         expectCheckout($db->query('SELECT COUNT(*) FROM transactions WHERE sale_id=? AND userid=1',$id)->fetchColumn() == 1 &&
             $gateway->order($id)['state'] === 'paid', 'single sale for stored buyer without login: '.$type);
         $credits += 10 * (100 - config('admin-'.$type.'-share',10)) / 100;
+    }
+    $billing = $c->model('paystackbilling');
+    foreach (['pro','pro-users'] as $product) foreach (['monthly','yearly'] as $term) {
+        $id = bin2hex(random_bytes(16));
+        $plan = 'PLN_'.substr($id,0,12);
+        $request->setConfig("paystack-plan-$product-$term",$plan);
+        $db->query("INSERT INTO checkout_orders(id,userid,item_type,item_id,base_price,amount,currency,provider,created_at)
+            VALUES(?,1,?,?,10,10,'GHS','paystack',?)",$id,$product,$term,time());
+        $order = $gateway->order($id);
+        $customer = ['email'=>'buyer@example.invalid','customer_code'=>'CUS_buyer'];
+        $gateway->response = function ($path,$payload) use ($plan,$term,$id,$customer) {
+            if ($path === '/plan/'.$plan) return ['plan_code'=>$plan,'interval'=>$term === 'monthly' ? 'monthly' : 'annually','amount'=>1000,'currency'=>'GHS'];
+            if ($path === '/transaction/initialize') {
+                expectCheckout($payload['channels'] === ['card'] && $payload['plan'] === $plan,'card-only plan enrollment');
+                return ['reference'=>$id,'access_code'=>'testaccess'];
+            }
+            return ['status'=>'success','amount'=>1000,'currency'=>'GHS','reference'=>basename($path),'customer'=>$customer,'plan'=>$plan];
+        };
+        $responses = $gateway->response;
+        $gateway->response = ['plan_code'=>$plan,'interval'=>'monthly','amount'=>999,'currency'=>'GHS'];
+        try {
+            $billing->begin($order,$customer['email'],$gateway);
+            throw new RuntimeException('Accepted a mismatched subscription price');
+        } catch (DomainException $e) {
+            expectCheckout(!$billing->enrollment($id),'plan price mismatch blocks enrollment');
+        }
+        $gateway->response = $responses;
+        $enrollment = $billing->begin($order,$customer['email'],$gateway);
+        expectCheckout($enrollment['access_code'] === 'testaccess','popup access code for '.$product.' '.$term);
+        $event = ['subscription_code'=>'SUB_'.$id,'customer'=>$customer,'plan'=>['plan_code'=>$plan]];
+        expectCheckout($billing->begin($order,$customer['email'],$gateway)['access_code'] === 'testaccess','repeat enrollment resumes existing authorization');
+        $billing->event('subscription.create',$event,$gateway);
+        $invoice = ['subscription'=>$event,'customer'=>$customer,'transaction'=>['reference'=>'renew-'.$id],'period_end'=>date(DATE_ATOM,time()+86400*60),'status'=>'success','paid'=>true];
+        $billing->event('invoice.update',$invoice,$gateway);
+        $billing->event('invoice.update',$invoice,$gateway);
+        $billing->event('invoice.payment_failed',$invoice,$gateway);
+        $billing->event('subscription.not_renew',$event,$gateway);
+        $billing->event('subscription.disable',$event,$gateway);
+        expectCheckout($billing->enrollment($id)['open_slot'] === null &&
+            $db->query('SELECT COUNT(*) FROM transactions WHERE sale_id=?','renew-'.$id)->fetchColumn() == 1 &&
+            $db->query('SELECT valid_time FROM transactions WHERE sale_id=?','renew-'.$id)->fetchColumn() == strtotime($invoice['period_end']),
+            'paid renewal recorded once and access preserved after cancellation');
     }
     $c->model('user')->authId = 1;
     $c->model('user')->authUser = $c->model('user')->getUser(1);

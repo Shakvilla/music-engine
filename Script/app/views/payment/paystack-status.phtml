@@ -1,17 +1,16 @@
 <section class="inner-container my-4">
-    <?php if ($state === 'failed'): ?>
-        <p><?php _l('paystack-failed') ?></p>
+    <?php if ($state === 'failed' || $state === 'unavailable'): ?>
+        <p><?php _l($state === 'failed' ? 'paystack-failed' : 'checkout-unavailable') ?></p>
         <a class="btn btn-primary" href="<?php echo htmlspecialchars($release) ?>"><?php _l('go-back') ?></a>
     <?php else: ?>
         <h2><?php _l('paystack-pending') ?></h2>
-        <p><?php _l('paystack-wait') ?></p>
+        <p><?php echo $message ? htmlspecialchars($message, ENT_QUOTES, 'UTF-8') : l('paystack-wait') ?></p>
         <form method="post" action="<?php echo url('payment/paystack/status') ?>">
             <input type="hidden" name="csrf_token" value="<?php echo csrfToken() ?>">
             <input type="hidden" name="order" value="<?php echo htmlspecialchars($order['id']) ?>">
             <button class="btn btn-primary"><?php _l('paystack-check') ?></button>
-            <?php if ($state === 'missing' || $order['reference_id']): ?>
-                <button class="btn btn-secondary" formaction="<?php echo url('payment/paystack/start') ?>"><?php _l('paystack-retry') ?></button>
-            <?php endif ?>
+
         </form>
+        <a href="<?php echo htmlspecialchars($release) ?>"><?php _l('go-back') ?></a>
     <?php endif ?>
 </section>

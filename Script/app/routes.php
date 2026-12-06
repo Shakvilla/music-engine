@@ -155,6 +155,7 @@ $request->any('load/charts', array('uses' => 'home@loadCharts'));
 
 $request->post('payment/paystack/start', array('uses' => 'paystack@start'));
 $request->get('payment/paystack/return', array('uses' => 'paystack@receipt', 'secure' => false));
+$request->post('payment/paystack/manage', array('uses' => 'paystack@manage'));
 $request->post('payment/paystack/status', array('uses' => 'paystack@status'));
 $request->post('payment/paystack/webhook', array('uses' => 'paystack@webhook', 'secure' => false));
 $request->any('payment/method', array('uses' => 'payment@load'));

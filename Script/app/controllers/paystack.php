@@ -39,16 +39,26 @@ class PaystackController extends Controller {
             return l('checkout-unavailable');
         }
         try {
+            $subscription = in_array($order['item_type'], ['pro','pro-users'], true);
             if (!$claimed) {
                 $state = $gateway->verify($order);
-                if ($state !== 'missing') {
-                    if ($state === 'pending' && $order['reference_id']) $this->request->redirect($order['reference_id']);
-                    return $this->result($order, $state);
-                }
-                if ($order['reference_id']) $this->request->redirect($order['reference_id']);
+                if ($state !== 'missing' && !($subscription && $state === 'pending')) return $this->result($order,$state);
+                if (!$subscription && $order['reference_id']) $this->request->redirect($order['reference_id']);
             }
-            $checkout = $gateway->initialize($order, $this->model('user')->authUser['email']);
-            $this->request->redirect($checkout);
+            $email = $this->model('user')->authUser['email'];
+            if ($subscription) {
+                $enrollment = $this->model('paystackbilling')->begin($order,$email,$gateway);
+                $order = $gateway->order($enrollment['order_id']);
+                return $this->render($this->view('payment/paystack-subscribe',compact('enrollment','order')));
+            }
+            $charge = $gateway->mobileMoney($order,$email,$_POST['phone'] ?? '',$_POST['provider'] ?? '');
+            $state = in_array($charge['status'] ?? '', ['success','failed'],true) ? $gateway->verify($order) : 'pending';
+            return $this->result($order,$state,$charge['display_text'] ?? '');
+        } catch (DomainException $e) {
+            error_log($e->getMessage().' for '.$order['id']);
+            if ($subscription) $this->db->query("UPDATE paystack_subscriptions SET state='failed',open_slot=NULL WHERE order_id=? AND state='pending' AND access_code IS NULL",$order['id']);
+            $this->db->query("UPDATE checkout_orders SET state='failed' WHERE id=? AND provider='paystack' AND state='pending' AND reference_id IS NULL", $order['id']);
+            return $this->result($order, 'unavailable');
         } catch (RuntimeException $e) {
             error_log('Paystack initialization unresolved for '.$order['id']);
             return $this->result($order, 'pending');
@@ -56,8 +66,21 @@ class PaystackController extends Controller {
     }
 
     public function receipt() {
-        if (!$this->model('user')->isLoggedIn()) $this->request->redirect(url());
-        return $this->check($_GET['reference'] ?? '');
+        $ref = $_GET['reference'] ?? $_GET['trxref'] ?? '';
+        if ($this->model('user')->isLoggedIn()) return $this->check($ref);
+
+        // A wallet or bank redirect can return in a browser without the original login.
+        // Settle against the saved buyer, then send the visitor to the public home page.
+        $gateway = $this->model('paystack');
+        $order = $gateway->order($ref);
+        if ($order && $order['provider'] === 'paystack' && $order['state'] === 'pending') {
+            try {
+                $gateway->verify($order);
+            } catch (RuntimeException $e) {
+                error_log('Paystack return awaiting webhook for '.$order['id']);
+            }
+        }
+        $this->request->redirect(url());
     }
 
     public function status() {
@@ -76,26 +99,45 @@ class PaystackController extends Controller {
         return $this->result($order, $state);
     }
 
-    private function result($order, $state) {
-        $release = Hook::getInstance()->fire('payment.success.url', url(), [$order['item_type'],$order['item_id']]);
+    private function result($order, $state, $message = '') {
+        $release = in_array($order['item_type'],['pro','pro-users'],true) ? url('settings/pro') : Hook::getInstance()->fire('payment.success.url', url(), [$order['item_type'],$order['item_id']]);
         if ($state === 'paid') $this->request->redirect($release);
         $this->setTitle(l('pay-with-paystack'));
-        return $this->render($this->view('payment/paystack-status', compact('order','state','release')));
+        return $this->render($this->view('payment/paystack-status', compact('order','state','release','message')));
+    }
+
+    public function manage() {
+        $order = $this->buyerOrder($_POST['order'] ?? '');
+        $row = $this->model('paystackbilling')->enrollment($order['id']);
+        if (!$row || !$row['subscription_code']) { http_response_code(404); return; }
+        try {
+            $data = $this->model('paystack')->request('/subscription/'.rawurlencode($row['subscription_code']).'/manage/link');
+            $link = $data['link'] ?? '';
+            if (parse_url($link, PHP_URL_SCHEME) === 'https' && preg_match('/(^|\.)paystack\.(com|co)$/i', parse_url($link, PHP_URL_HOST) ?: '')) {
+                $this->request->redirect($link);
+            }
+        } catch (RuntimeException $e) {
+            error_log('Paystack management link unavailable');
+        }
+        http_response_code(503);
+        return l('checkout-unavailable');
     }
 
     public function webhook() {
         $body = file_get_contents('php://input');
         $gateway = $this->model('paystack');
-        if (!$gateway->signed($body, $_SERVER['HTTP_PAYSTACK_SIGNATURE'] ?? '')) { http_response_code(401); exit; }
+        if (!$gateway->signed($body, $_SERVER['HTTP_PAYSTACK_SIGNATURE'] ?? '', $_SERVER['HTTP_X_PAYSTACK_SIGNATURE'] ?? '')) { http_response_code(401); exit; }
         $event = json_decode($body, true);
         if (!is_array($event) || empty($event['event'])) { http_response_code(400); exit; }
-        if ($event['event'] !== 'charge.success') return;
-        $order = $gateway->order($event['data']['reference'] ?? '');
-        if (!$order || $order['provider'] !== 'paystack') return;
         try {
-            if ($gateway->verify($order) === 'paid') return;
-        } catch (RuntimeException $e) {
-            error_log('Paystack webhook verification unresolved for '.$order['id']);
+            if ($event['event'] !== 'charge.success') {
+                $this->model('paystackbilling')->event($event['event'],$event['data'] ?? [],$gateway);
+                return;
+            }
+            $order = $gateway->order($event['data']['reference'] ?? '');
+            if (!$order || $order['provider'] !== 'paystack' || $gateway->verify($order) === 'paid') return;
+        } catch (Throwable $e) {
+            error_log('Paystack webhook awaiting reconciliation');
         }
         http_response_code(503); // Provider should retry when verification or fulfillment was unavailable.
     }

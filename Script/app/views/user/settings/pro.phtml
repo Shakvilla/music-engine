@@ -1,3 +1,13 @@
+<?php if (config('paystack-subscriptions',false) || model('paystack')->apiKey()):
+    $subscriptions = $C->db->query("SELECT order_id,state FROM paystack_subscriptions WHERE userid=? AND open_slot=1 AND subscription_code IS NOT NULL",model('user')->authId)->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($subscriptions as $subscription): ?>
+    <form method="post" action="<?php echo url('payment/paystack/manage') ?>" class="mb-3">
+        <input type="hidden" name="csrf_token" value="<?php echo csrfToken() ?>">
+        <input type="hidden" name="order" value="<?php echo htmlspecialchars($subscription['order_id']) ?>">
+        <button class="btn btn-outline-primary">Manage Paystack subscription</button>
+        <span><?php echo htmlspecialchars(ucfirst($subscription['state'])) ?></span>
+    </form>
+<?php endforeach; endif ?>
 <?php $user = model('user')->getUser(); if($user['stripe_customer_id']):?>
     <div class="alert alert-info">
         <div class="row mt-1">

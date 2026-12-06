@@ -51,6 +51,43 @@ class AdminController extends Controller {
                 $val['can-upload'] = 2;
             }
 
+            foreach (['paystack-secret-key'=>'/^(sk_(test|live)_[A-Za-z0-9_-]+)$/D',
+                      'paystack-signing-key'=>'/^whsec_[A-Za-z0-9_-]+$/D'] as $name=>$pattern) {
+                if (empty($val[$name])) {
+                    unset($val[$name]); // Empty password fields preserve the configured credential.
+                } elseif (!is_string($val[$name]) || !preg_match($pattern, trim($val[$name]))) {
+                    return json_encode(['type'=>'error', 'message'=>l('paystack-invalid-key')]);
+                } else {
+                    $val[$name] = trim($val[$name]);
+                }
+            }
+            $baseCurrency = !empty($val['enable-multi-currency']) ? ($val['currency-converter-source'] ?? 'USD') : ($val['currency'] ?? config('currency','USD'));
+            $usePlanPrices = $baseCurrency === 'GHS' && !empty($val['enable-paystack']) && !empty($val['paystack-subscriptions']);
+            $refreshPlans = $this->request->input('refresh-paystack-prices') || !empty($val['paystack-secret-key']) ||
+                !config('enable-paystack',false) || !config('paystack-subscriptions',false);
+            if (!empty($val['paystack-secret-key'])) $this->request->setConfig('paystack-secret-key',$val['paystack-secret-key']);
+            $planCodes = [];
+            foreach (['pro','pro-users'] as $product) foreach (['monthly','yearly'] as $term) {
+                $setting = "paystack-plan-$product-$term";
+                if (!isset($val[$setting]) || $val[$setting] === '') continue;
+                $code = is_string($val[$setting]) ? trim($val[$setting]) : '';
+                if (!preg_match('/^PLN_[A-Za-z0-9]{1,86}$/D',$code) || in_array($code,$planCodes,true)) {
+                    return json_encode(['type'=>'error','message'=>'Use a distinct Paystack plan code for each billing term and product.']);
+                }
+                $val[$setting] = $code;
+                $planCodes[] = $code;
+                $audience = $product === 'pro' ? 'artist' : 'user';
+                $period = $term === 'monthly' ? 'month' : 'yearly';
+                $priceKey = "pro-$audience-$period-price";
+                if ($usePlanPrices && ($refreshPlans || $code !== config($setting,'') || ($val[$priceKey] ?? '') !== config($priceKey,''))) {
+                    try {
+                        $amount = $this->model('paystackbilling')->planAmount($this->model('paystack'),$code,$term);
+                    } catch (RuntimeException | DomainException $e) {
+                        return json_encode(['type'=>'error','message'=>"Could not read the $audience $term Paystack plan. Check the key, plan code, GHS currency and billing interval."]);
+                    }
+                    $val[$priceKey] = number_format($amount / 100,2,'.','');
+                }
+            }
             $this->model('admin')->saveSettings($val);
             $message  = l('settings-saved');
             return json_encode(array(
