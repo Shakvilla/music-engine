@@ -63,7 +63,7 @@ class ApiModel extends Model {
             }
         }
 
-        return $track && isset($track['art']) ? $track : false;
+        return is_array($track) && isset($track['id']) && array_key_exists('art', $track) ? $track : false;
     }
 
     public function formatTrackPage($rows, $type, $typeId) {

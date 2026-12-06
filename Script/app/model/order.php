@@ -33,8 +33,9 @@ class OrderModel extends Model {
                 $order['amount'] = $order['base_price'];
                 $order['currency'] = config('currency-converter-source','USD');
             }
-            $this->db->query("UPDATE checkout_orders SET amount=?,currency=?,provider=? WHERE id=? AND provider IS NULL",
+            $claimed = $this->db->query("UPDATE checkout_orders SET amount=?,currency=?,provider=? WHERE id=? AND provider IS NULL",
                 $order['amount'],$order['currency'],$provider,$order['id']);
+            if (!$claimed->rowCount()) return $this->current($type, $item, $provider);
         }
         return $order;
     }
@@ -45,14 +46,15 @@ class OrderModel extends Model {
         }
         $this->db->query('START TRANSACTION');
         try {
-            $changed = $this->db->query("UPDATE checkout_orders SET state='paid',settlement_id=? WHERE id=? AND provider=? AND state='pending'", $reference,$order['id'],$provider);
+            $changed = $this->db->query("UPDATE checkout_orders SET state='paid',settlement_id=? WHERE id=? AND provider=? AND (state='pending' OR (provider='paystack' AND state='failed'))", $reference,$order['id'],$provider);
             if ($changed->rowCount()) {
-                $user = $this->C->model('user')->authUser;
+                $user = $this->db->query('SELECT id,email,full_name,country FROM users WHERE id=?', $order['userid'])->fetch(PDO::FETCH_ASSOC);
+                if (!$user) throw new RuntimeException('Order buyer unavailable');
                 $this->C->model('admin')->addTransaction([
                     'amount'=>$order['base_price'],'type'=>$order['item_type'],'type_id'=>$order['item_id'],
                     'sale_id'=>$reference,'userid'=>$user['id'],'email'=>$user['email'],'name'=>$user['full_name'],'country'=>$user['country'],
                 ]);
-                Hook::getInstance()->fire('payment.success', null, [$order['item_type'],$order['item_id']]);
+                Hook::getInstance()->fire('payment.success', null, [$order['item_type'],$order['item_id'],$order['userid']]);
             }
             $this->db->query('COMMIT');
         } catch (Throwable $e) {

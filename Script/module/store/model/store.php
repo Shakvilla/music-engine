@@ -11,10 +11,11 @@ class StoreModel extends Model {
         if ($type == 'track') {
             $track = model('track')->findTrack($id);
             if ($track['userid'] == model('user')->authId) return true;
-            $query = $this->db->query("SELECT id FROM transactions WHERE type_id=? AND userid=? AND type=? AND status =?", $id, model('user')->authId, 'track', 1);
-            return $query->rowCount();
-            $query = $this->db->query("SELECT id FROM purchased WHERE trackid=? AND userid=?", $id, model('user')->authId);
-            return $query->rowCount();
+            return (bool) $this->db->query("SELECT 1 FROM transactions t WHERE t.userid=? AND t.status=1 AND
+                ((t.type='track' AND t.type_id=?) OR (t.type='album' AND EXISTS
+                (SELECT 1 FROM playlistentries e JOIN playlist a ON a.id=e.playlist WHERE e.playlist=t.type_id
+                 AND a.playlist_type=0 AND a.userid=? AND e.track=?))) LIMIT 1",
+                model('user')->authId, $id, $track['userid'], $id)->fetchColumn();
         } elseif($type == 'video'){
             $video = model('video::video')->find($id);
             if ($video['userid'] == model('user')->authId) return true;
@@ -30,21 +31,16 @@ class StoreModel extends Model {
         }
     }
 
-    public function addPurchase($type, $typeId) {
-        if ($type == 'track') {
-            if (!$this->hasPurchased($typeId, $type)) {
-                $this->db->query("INSERT INTO purchased (userid,trackid,time)VALUES(?,?,?)", model('user')->authId, $typeId, time());
-            }
-        } elseif($type == 'video'){
-            if (!$this->hasPurchased($typeId, $type)) {
-                $this->db->query("INSERT INTO purchased (userid,videoid,time)VALUES(?,?,?)", model('user')->authId, $typeId, time());
-            }
-        } else {
-            $tracks = model('track')->getPlaylistEntries($typeId);
-            foreach ($tracks as $track) {
-                if (!$this->hasPurchased($track, 'track')) {
-                    $this->db->query("INSERT INTO purchased (userid,trackid,time)VALUES(?,?,?)", model('user')->authId, $track, time());
-                }
+    public function addPurchase($type, $typeId, $buyerId = null) {
+        $buyerId = $buyerId ?? model('user')->authId;
+        $tracks = $type === 'album' ? model('track')->getPlaylistEntries($typeId) : [$typeId];
+        foreach ($tracks as $id) {
+            $track = $type === 'video' ? '' : $id;
+            $video = $type === 'video' ? $id : 0;
+            if (!$this->db->query("SELECT 1 FROM purchased WHERE userid=? AND trackid=? AND videoid=? LIMIT 1",
+                $buyerId, $track, $video)->fetchColumn()) {
+                $this->db->query("INSERT INTO purchased (userid,trackid,videoid,time) VALUES(?,?,?,?)",
+                    $buyerId, $track, $video, time());
             }
         }
         return true;

@@ -3,6 +3,8 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       APP_BASE_URL: https://${SITE_DOMAIN:?Set SITE_DOMAIN in Coolify}/
       APP_DEBUG: "false"

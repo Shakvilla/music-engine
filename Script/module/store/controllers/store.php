@@ -155,7 +155,10 @@ class StoreController extends Controller {
         $this->setTitle(l('purchased'));
         $this->addBreadCrumb(l('purchased'));
         $this->activeMenu = 'store-purchased';
-        return $this->render($this->view('store::purchased/index'), true);
+        $pending = $this->db->query("SELECT id,amount,created_at,item_type FROM checkout_orders
+            WHERE userid=? AND provider='paystack' AND state='pending' ORDER BY created_at DESC LIMIT 20",
+            $this->model('user')->authId)->fetchAll(PDO::FETCH_ASSOC);
+        return $this->render($this->view('store::purchased/index', ['pendingOrders'=>$pending]), true);
     }
 
     public function store() {

@@ -24,3 +24,10 @@ expect(requestStatus('?p=api/unconfigured-key/setup')[0]===403,'API dispatch rej
 expect(requestStatus('MusicEngine.sql')[0]===403,'Apache denies SQL snapshots');
 expect(requestStatus('?p=track/media/'.str_repeat('0',48))[0]===403,'unknown media grant denied');
 expect(requestStatus('?p=payment/stripe/hook','POST')[0]===400,'unsigned webhook rejected');
+
+foreach (['payment/paystack/start','payment/paystack/status'] as $route) {
+    [$status] = requestStatus('?p='.$route, 'POST');
+    expect($status === 403, $route.' requires the browser token');
+}
+[$status] = requestStatus('?p=payment/paystack/webhook', 'POST');
+expect($status === 401, 'Paystack webhook verifies the provider signature without a session');

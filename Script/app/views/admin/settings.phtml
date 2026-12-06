@@ -1018,6 +1018,14 @@
                     </div>
                 </div>
                 <hr/>
+                <h6>Paystack</h6>
+                <label for="enable-paystack"><?php _l('enable-paystack') ?></label>
+                <select id="enable-paystack" class="form-control" name="val[enable-paystack]">
+                    <option value="0"><?php _l('no') ?></option>
+                    <option value="1" <?php if (config('enable-paystack', false)) echo 'selected' ?>><?php _l('yes') ?></option>
+                </select>
+                <p><?php _l('paystack-webhook-url') ?> <code><?php echo htmlspecialchars(url('payment/paystack/webhook')) ?></code></p>
+                <hr/>
                 <h6><?php _l('Stripe')?></h6>
                 <div class="form-group row">
                     <label for="staticEmail" class="col-sm-3 col-form-label"><?php _l('stripe-secret-key')?></label>

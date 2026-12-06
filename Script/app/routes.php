@@ -153,6 +153,10 @@ $request->any('block', array('uses' => 'user@block'));
 $request->any('statistics', array('uses' => 'home@stats'));
 $request->any('load/charts', array('uses' => 'home@loadCharts'));
 
+$request->post('payment/paystack/start', array('uses' => 'paystack@start'));
+$request->get('payment/paystack/return', array('uses' => 'paystack@receipt', 'secure' => false));
+$request->post('payment/paystack/status', array('uses' => 'paystack@status'));
+$request->post('payment/paystack/webhook', array('uses' => 'paystack@webhook', 'secure' => false));
 $request->any('payment/method', array('uses' => 'payment@load'));
 $request->any('payment/stripe', array('uses' => 'payment@stripe'));
 $request->any('payment/stripe/hook', array('uses' => 'payment@stripeHook', 'secure' => false));

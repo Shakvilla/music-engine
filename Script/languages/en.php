@@ -1,5 +1,14 @@
 <?php
 return array(
+    'checkout-unavailable' => 'This checkout is unavailable. Please reopen the release and choose a payment method.',
+    'enable-paystack' => 'Enable Paystack checkout',
+    'pay-with-paystack' => 'Pay with Paystack',
+    'paystack-webhook-url' => 'Webhook URL',
+    'paystack-pending' => 'Payment pending',
+    'paystack-check' => 'Check payment status',
+    'paystack-retry' => 'Resume checkout',
+    'paystack-failed' => 'Payment was unsuccessful. You can start a new checkout from the release.',
+    'paystack-wait' => 'If you already approved the payment, check its status before paying again.',
     'admin-panel' => 'AdminPanel',
     'dashboard' => 'Dashboard',
     'site-settings' => 'Site Settings',

@@ -467,7 +467,7 @@ class Request {
         if (!class_exists($controllerClass)) return false;
 
         $slug = $route->slug;
-        $callback = in_array($slug, ['payment/stripe/hook','payment/paypal/complete','payment/mollie/verify','payment/mollie/hook'], true);
+        $callback = in_array($slug, ['payment/paystack/webhook','payment/stripe/hook','payment/paypal/complete','payment/mollie/verify','payment/mollie/hook'], true);
         if ($controller !== 'api' && !$callback) {
             $adminAction = (str_starts_with($slug,'admin/') || str_starts_with($slug,'settings/')) &&
                 (isset($_GET['action']) || isset($_POST['action']) || isset($_GET['restore']));

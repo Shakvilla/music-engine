@@ -17,6 +17,14 @@
     </div>
 </div>
 <div class="inner-container">
+    <?php foreach ($pendingOrders ?? [] as $pending): ?>
+        <form method="post" action="<?php echo url('payment/paystack/status') ?>" class="my-3">
+            <input type="hidden" name="csrf_token" value="<?php echo csrfToken() ?>">
+            <input type="hidden" name="order" value="<?php echo htmlspecialchars($pending['id']) ?>">
+            <span><?php _l($pending['item_type']) ?> · GH₵<?php echo htmlspecialchars($pending['amount']) ?> · <?php echo date('Y-m-d H:i', $pending['created_at']) ?></span>
+            <button class="btn btn-outline-primary btn-sm"><?php _l('paystack-check') ?></button>
+        </form>
+    <?php endforeach ?>
     <div class="tab-content mt-3">
         <div id="tracks" class="tab-pane fade show active">
             <table class="table table-responsive-sm">

@@ -45,3 +45,25 @@ Run the rollback-fixture regression suite with `docker compose exec -T app php <
 For existing local recordings, run `php app/cli/migrate-audio.php` as www-data inside the app container for a read-only inventory. After a verified staging backup and with writes paused, run the apply step as www-data so the web and archive processes can read the private copies. The command `php app/cli/migrate-audio.php --apply` copies audio to the private volume, verifies SHA-256, and switches each matching database reference. It retains the previous files for recovery. Verify that historical URLs are denied and remove legacy copies only after backup and reference reconciliation. Review external references separately.
 
 Reconcile bank receipts submitted before the checkout migration against bank statements before cutover. The approval screen requires an order linked to the receipt. A customer can resubmit against a new checkout after an administrator reconciles and removes their legacy submission.
+
+## Paystack hosted checkout
+
+Configure the app's Coolify environment with the matching Paystack API credential in
+`PAYSTACK_SECRET_KEY` and webhook signing secret (`whsec_…`) in `PAYSTACK_WEBHOOK_SECRET`.
+Redeploy the app to apply the environment. Start with a Paystack test integration.
+Copy the webhook URL displayed next to **Enable Paystack checkout** in the payment
+settings into that integration's dashboard. The endpoint expects the timestamped
+`Paystack-Signature` header. Keep the VPS clock synchronized.
+
+Enable the store and choose a GHS-priced order on the website. Test a successful
+purchase and a cancelled payment. Close the tab during a Mobile Money approval
+and check Purchased in a fresh session. Each approved purchase should create one
+transaction and one artist credit. Repeat with a paid video if the video module is
+enabled. Check available channels in Paystack. Apple Pay additionally requires
+merchant eligibility and an eligible wallet. See [Paystack's Apple Pay guide](https://paystack.com/docs/payments/apple-pay/).
+
+Use separate resources for staging and production. Configure the corresponding
+live credentials and webhook on the production resource. Disabling the Paystack
+setting stops new checkouts; retain credentials and the webhook to settle
+outstanding payments. No database migration is required on installations with
+the existing checkout_orders schema.

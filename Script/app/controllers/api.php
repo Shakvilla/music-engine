@@ -397,26 +397,33 @@ class ApiController extends Controller {
     public function getPurchased() {
         $this->userAuth();
         $type = $this->request->input('type');
+        if (!moduleExists('store') || !in_array($type, ['track','album','video'], true) ||
+            ($type === 'video' && !moduleExists('video'))) return '[]';
         $transactions = model('store::store')->getPurchased($type);
         $result = array();
         foreach($transactions as $transaction) {
+            if ((int)$transaction['status'] !== 1) continue;
             $details = array(
                 'time' => date('c', $transaction['time'])
             );
             switch($type) {
                 case 'track':
                     $track = model('track')->findTrack($transaction['type_id']);
+                    if (!$track) continue 2;
                     $details['track'] = $this->model('api')->formatTrack($track,null,null);
                     break;
                 case 'album':
                     $playlist = model('track')->findPlaylist($transaction['type_id']);
+                    if (!$playlist) continue 2;
                     $details['playlist'] = $this->model('api')->formatPlaylist($playlist);
                     break;
                 case 'video':
                     $video = model('video::video')->find($transaction['type_id']);
+                    if (!$video) continue 2;
                     $details['video'] = $this->model('api')->formatVideo($video);
                     break;
             }
+            $result[] = $details;
         }
         return json_encode($result);
     }
@@ -621,6 +628,7 @@ class ApiController extends Controller {
         session_put("mobile-pay", 1);
 
         $view = $this->view('payment/methods', array(
+            'checkoutContext' => 'native',
             'type' => $type,
             'typeId' => $typeId,
             'price' => $price,

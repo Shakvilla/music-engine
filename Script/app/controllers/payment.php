@@ -16,6 +16,7 @@ class PaymentController extends Controller {
         session_put('about-pay-typeid', $typeId);
         session_put("about-pay-price", $price);
         return $this->view('payment/methods', array(
+            'checkoutContext' => 'web',
             'type' => $type,
             'typeId' => $typeId,
             'price' => $price,

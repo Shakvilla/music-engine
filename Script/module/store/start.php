@@ -269,6 +269,10 @@ Hook::getInstance()->register('payment.detail', function($details, $type, $typeI
         $playlist = model('track')->findPlaylist($typeId);
         $details['title'] = $playlist['name'];
         $details['desc'] = l('buy-album').' - '.$playlist['name'];
+    } elseif ($type === 'video' && moduleExists('video')) {
+        $video = model('video::video')->find($typeId);
+        $details['title'] = $video['title'];
+        $details['desc'] = $video['title'];
     }
     return $details;
 });
@@ -296,9 +300,9 @@ Hook::getInstance()->register('payment.success.url', function($url, $type, $type
     }
     return $url;
 });
-Hook::getInstance()->register('payment.success', function($type, $typeId) {
+Hook::getInstance()->register('payment.success', function($type, $typeId, $buyerId = null) {
     if ($type == 'track' or $type == 'album' or $type == 'video') {
-        model('store::store')->addPurchase($type, $typeId);
+        model('store::store')->addPurchase($type, $typeId, $buyerId);
     }
 });
 
@@ -313,28 +317,14 @@ Hook::getInstance()->register('notification.format', function($notification) {
 });
 
 Hook::getInstance()->register('transaction.add', function($id, $type,$typeId, $amount) {
-    if ($type == 'track' or $type == 'album') {
-        $share = ($type == 'track') ? config('admin-track-share', 10) : config('admin-album-share', 10);
-        $credit = ($share) ? $amount -  (($share * $amount) / 100)  : $amount;
-        if ($type == 'track') {
-            $track = model('track')->findTrack($typeId);
-            $user = model('user')->getUser($track['userid']);
-        } else {
-            $album= model('track')->findPlaylist($typeId);
-            $user = model('user')->getUser($album['userid']);
-        }
-        Database::getInstance()->query("UPDATE transactions SET amount_credited=? WHERE id=?", $credit, $id);
-        $balance = $user['balance'] + $credit;
-        Database::getInstance()->query("UPDATE users SET balance=? WHERE id=?", $balance, $user['id']);
-    } elseif($type == 'video') {
-        $share = config('admin-video-share', 10);
-        $credit = ($share) ? $amount -  (($share * $amount) / 100)  : $amount;
-        $video = model('video::video')->find($typeId);
-        $user = model('user')->getUser($video['userid']);
-        Database::getInstance()->query("UPDATE transactions SET amount_credited=? WHERE id=?", $credit, $id);
-        $balance = $user['balance'] + $credit;
-        Database::getInstance()->query("UPDATE users SET balance=? WHERE id=?", $balance, $user['id']);
-    }
+    $tables = ['track'=>'tracks', 'album'=>'playlist', 'video'=>'videos'];
+    if (!isset($tables[$type])) return;
+    $db = Database::getInstance();
+    $seller = $db->query("SELECT userid FROM ".$tables[$type]." WHERE id=?", $typeId)->fetchColumn();
+    if (!$seller) throw new RuntimeException('Purchased release unavailable');
+    $credit = $amount * (100 - config('admin-'.$type.'-share', 10)) / 100;
+    $db->query("UPDATE transactions SET amount_credited=? WHERE id=?", $credit, $id);
+    $db->query("UPDATE users SET balance=COALESCE(balance,0)+? WHERE id=?", $credit, $seller);
 });
 
 Hook::getInstance()->register('transaction.updated', function($transaction) {
